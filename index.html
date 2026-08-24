@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pending Subjects Checker</title>
+    <title>Newton International College</title>
     
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -74,31 +74,75 @@
 
         // Mock CSV Data simulating a Google Sheet response
         const MOCK_CSV_DATA = `Student ID,Student Name,Subject Code,Subject Name,Semester,Status,Link
-STU1001,John Doe,CS201,Data Structures,Sem 3,Pending,/subject/CS201
-STU1001,John Doe,MA202,Engineering Mathematics II,Sem 3,Incomplete,/subject/MA202
-STU1002,Jane Smith,PH101,Physics I,Sem 1,Failed,/subject/PH101
-STU1003,Alice Johnson,CS305,Database Systems,Sem 4,Pending,/subject/CS305
+STU1001,John Doe,CS201,Data Structures,Sem 3,Pending,https://example.com/assessment/cs201
+STU1001,John Doe,MA202,Engineering Mathematics II,Sem 3,Incomplete,https://example.com/assessment/ma202
+STU1002,Jane Smith,PH101,Physics I,Sem 1,Failed,https://example.com/assessment/ph101
+STU1003,Alice Johnson,CS305,Database Systems,Sem 4,Pending,
 STU1004,Bob Brown,,,,,`; 
         // Note: STU1004 represents a student with no pending subjects.
 
-        // Simple CSV Parser
+        // Robust CSV Parser (Handles commas inside quotes and normalizes headers)
         const parseCSV = (csvText) => {
-            const lines = csvText.split('\n').filter(line => line.trim() !== '');
-            if (lines.length < 2) return [];
+            const rows = [];
+            let inQuotes = false;
+            let currentToken = '';
+            let currentRow = [];
             
-            const headers = lines[0].split(',').map(header => header.trim());
+            for (let i = 0; i < csvText.length; i++) {
+                const char = csvText[i];
+                const nextChar = csvText[i+1];
+                
+                if (char === '"' && inQuotes && nextChar === '"') {
+                    currentToken += '"';
+                    i++; 
+                } else if (char === '"') {
+                    inQuotes = !inQuotes;
+                } else if (char === ',' && !inQuotes) {
+                    currentRow.push(currentToken.trim());
+                    currentToken = '';
+                } else if ((char === '\n' || (char === '\r' && nextChar === '\n')) && !inQuotes) {
+                    if (char === '\r') i++; 
+                    currentRow.push(currentToken.trim());
+                    rows.push(currentRow);
+                    currentRow = [];
+                    currentToken = '';
+                } else {
+                    if (char !== '\r') currentToken += char;
+                }
+            }
+            if (currentToken !== '' || currentRow.length > 0) {
+                currentRow.push(currentToken.trim());
+                rows.push(currentRow);
+            }
+            
+            if (rows.length < 2) return [];
+            
+            // Normalize headers (lowercase, remove spaces/special chars) to prevent mismatch errors
+            const headers = rows[0].map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
             const data = [];
             
-            for (let i = 1; i < lines.length; i++) {
-                // Handle basic commas (does not handle commas inside quotes for this simple implementation)
-                const values = lines[i].split(',').map(val => val.trim());
+            for (let i = 1; i < rows.length; i++) {
+                const values = rows[i];
+                if (values.length === 1 && values[0] === '') continue; // Skip totally empty rows
+                
                 const row = {};
                 headers.forEach((header, index) => {
-                    row[header] = values[index] || '';
+                    row[header] = values[index] !== undefined ? values[index] : '';
                 });
                 data.push(row);
             }
             return data;
+        };
+
+        // Helper to find data using flexible column names
+        const getValue = (record, possibleKeys) => {
+            for (let key of possibleKeys) {
+                const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+                if (record[normalizedKey] !== undefined && record[normalizedKey] !== '') {
+                    return record[normalizedKey];
+                }
+            }
+            return '';
         };
 
         // Simulated API Service
@@ -126,29 +170,45 @@ STU1004,Bob Brown,,,,,`;
 
                 const allRecords = parseCSV(csvText);
                 
+                // Define flexible column headers so it works even if you rename your columns slightly
+                const idKeys = ['studentid', 'id', 'student', 'matriculation', 'matric'];
+                const nameKeys = ['studentname', 'name', 'fullname'];
+                const subjectCodeKeys = ['subjectcode', 'coursecode', 'code', 'subjectid'];
+                const subjectNameKeys = ['subjectname', 'coursename', 'subject', 'course', 'title'];
+                const semesterKeys = ['semester', 'sem', 'term', 'year'];
+                const statusKeys = ['status', 'state', 'grade', 'remarks'];
+                const linkKeys = ['link', 'url', 'action'];
+
                 // Filter records for the specific student
-                const studentRecords = allRecords.filter(
-                    record => record['Student ID'].toUpperCase() === studentId.toUpperCase()
-                );
+                const studentRecords = allRecords.filter(record => {
+                    const recId = getValue(record, idKeys);
+                    return recId.toUpperCase() === studentId.toUpperCase();
+                });
 
                 if (studentRecords.length === 0) {
                     return { status: 'not_found' };
                 }
 
-                // Extract student metadata (assuming consistency across rows for the same student)
-                const studentName = studentRecords[0]['Student Name'];
-                const formattedStudentId = studentRecords[0]['Student ID'];
+                const studentName = getValue(studentRecords[0], nameKeys) || 'Unknown Student';
+                const formattedStudentId = getValue(studentRecords[0], idKeys) || studentId.toUpperCase();
 
-                // Filter out empty rows (e.g., student exists but has no pending subjects)
-                const subjects = studentRecords.filter(record => record['Subject Code'] !== '').map(record => ({
-                    code: record['Subject Code'],
-                    name: record['Subject Name'],
-                    semester: record['Semester'],
-                    status: record['Status'],
-                    link: record['Link']
-                }));
+                // Extract and format subjects
+                const subjects = studentRecords.map(record => ({
+                    code: getValue(record, subjectCodeKeys),
+                    name: getValue(record, subjectNameKeys),
+                    semester: getValue(record, semesterKeys),
+                    status: getValue(record, statusKeys) || 'Pending',
+                    link: getValue(record, linkKeys)
+                })).filter(sub => sub.code !== '' || sub.name !== ''); // Remove fully empty subjects
 
-                if (subjects.length === 0) {
+                // Filter out completed subjects so they don't show on the pending list
+                const completedKeywords = ['pass', 'complete', 'done', 'graduated', 'success', 'cleared', 'exempt'];
+                const pendingSubjects = subjects.filter(sub => {
+                    const statusText = sub.status.toLowerCase();
+                    return !completedKeywords.some(keyword => statusText.includes(keyword));
+                });
+
+                if (pendingSubjects.length === 0) {
                     return { status: 'no_pending', name: studentName, id: formattedStudentId };
                 }
 
@@ -156,7 +216,7 @@ STU1004,Bob Brown,,,,,`;
                     status: 'found',
                     name: studentName,
                     id: formattedStudentId,
-                    subjects: subjects
+                    subjects: pendingSubjects
                 };
 
             } catch (error) {
@@ -209,12 +269,14 @@ STU1004,Bob Brown,,,,,`;
                                 <td className="p-4"><StatusBadge status={subject.status} /></td>
                                 <td className="p-4 text-right">
                                     {subject.link && subject.link !== '' ? (
-                                        <a href={subject.link} onClick={(e) => {e.preventDefault(); console.log(`Navigating to ${subject.link}`)}} className="inline-flex items-center gap-1 px-4 py-2 text-sm font-medium text-indigo-700 bg-indigo-50 rounded-lg hover:bg-indigo-100 transition-colors">
-                                            View Details
-                                            <i className="ph ph-arrow-right"></i>
+                                        <a href={subject.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-4 py-2 text-sm font-medium text-fuchsia-700 bg-fuchsia-50 rounded-lg hover:bg-fuchsia-100 transition-colors">
+                                            Start Assessment
+                                            <i className="ph ph-arrow-up-right"></i>
                                         </a>
                                     ) : (
-                                        <span className="text-slate-400 text-sm">N/A</span>
+                                        <span className="inline-flex items-center gap-1 px-4 py-2 text-sm font-medium text-slate-400 bg-slate-50 rounded-lg cursor-not-allowed">
+                                            Link Unavailable
+                                        </span>
                                     )}
                                 </td>
                             </tr>
@@ -229,7 +291,7 @@ STU1004,Bob Brown,,,,,`;
                 {subjects.map((subject, index) => (
                     <div key={index} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden">
                         {/* Decorative side accent */}
-                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500"></div>
+                        <div className="absolute left-0 top-0 bottom-0 w-1 bg-fuchsia-500"></div>
                         
                         <div className="flex justify-between items-start mb-3">
                             <div>
@@ -246,18 +308,57 @@ STU1004,Bob Brown,,,,,`;
                         
                         <div className="pt-4 border-t border-slate-100">
                              {subject.link && subject.link !== '' ? (
-                                <a href={subject.link} onClick={(e) => {e.preventDefault(); console.log(`Navigating to ${subject.link}`)}} className="flex items-center justify-center w-full gap-2 px-4 py-2.5 text-sm font-semibold text-indigo-700 bg-indigo-50 rounded-lg hover:bg-indigo-100 transition-colors">
-                                    View Subject Details
-                                    <i className="ph ph-arrow-right"></i>
+                                <a href={subject.link} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center w-full gap-2 px-4 py-2.5 text-sm font-semibold text-fuchsia-700 bg-fuchsia-50 rounded-lg hover:bg-fuchsia-100 transition-colors">
+                                    Start Assessment
+                                    <i className="ph ph-arrow-up-right"></i>
                                 </a>
                             ) : (
                                 <button disabled className="w-full px-4 py-2 text-sm font-medium text-slate-400 bg-slate-50 rounded-lg cursor-not-allowed">
-                                    No Action Available
+                                    Link Unavailable
                                 </button>
                             )}
                         </div>
                     </div>
                 ))}
+            </div>
+        );
+
+        const AssessmentInstructions = () => (
+            <div className="mt-12 fade-in border-t border-slate-200 pt-10">
+                <h3 className="text-2xl font-bold text-slate-900 mb-2">How to Complete Your Assessment</h3>
+                <p className="text-slate-600 mb-8 text-base">Follow these 3 steps in order to make sure your registration, assessment, and submission are recorded correctly.</p>
+                
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {/* Step 1 */}
+                    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative flex flex-col">
+                        <div className="w-10 h-10 bg-fuchsia-100 text-fuchsia-700 rounded-full flex items-center justify-center font-bold text-lg mb-4">01</div>
+                        <h4 className="font-bold text-slate-900 text-lg mb-2">Register for the Subject</h4>
+                        <p className="text-sm text-slate-600 mb-6 flex-grow">Register your details before starting the assessment. Use your institutional email address so your registration can be matched with the grading system.</p>
+                        <a href="https://forms.gle/iFJ6mbs6kmyy4yAM8" target="_blank" rel="noopener noreferrer" className="w-full flex justify-center items-center gap-2 py-3 px-4 bg-white border-2 border-fuchsia-600 text-fuchsia-700 font-bold rounded-xl hover:bg-fuchsia-50 transition-colors">
+                            Register for Subject <i className="ph ph-arrow-up-right"></i>
+                        </a>
+                    </div>
+
+                    {/* Step 2 */}
+                    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative flex flex-col">
+                        <div className="w-10 h-10 bg-fuchsia-100 text-fuchsia-700 rounded-full flex items-center justify-center font-bold text-lg mb-4">02</div>
+                        <h4 className="font-bold text-slate-900 text-lg mb-2">Access the Assessment</h4>
+                        <p className="text-sm text-slate-600 mb-6 flex-grow">Review the assessment requirements and questions after registration. Read all instructions carefully before beginning your draft.</p>
+                        <a href="https://lookerstudio.google.com/reporting/557d51d8-99b2-49e8-b9ca-ec385b826002" target="_blank" rel="noopener noreferrer" className="w-full flex justify-center items-center gap-2 py-3 px-4 bg-fuchsia-600 border-2 border-fuchsia-600 text-white font-bold rounded-xl hover:bg-fuchsia-700 transition-colors">
+                            Open Assessment <i className="ph ph-arrow-up-right"></i>
+                        </a>
+                    </div>
+
+                    {/* Step 3 */}
+                    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative flex flex-col">
+                        <div className="w-10 h-10 bg-fuchsia-100 text-fuchsia-700 rounded-full flex items-center justify-center font-bold text-lg mb-4">03</div>
+                        <h4 className="font-bold text-slate-900 text-lg mb-2">Submit Your Work</h4>
+                        <p className="text-sm text-slate-600 mb-6 flex-grow">Submit your completed answers or files using the submission form. After submitting, check your institutional email for a copy of your responses.</p>
+                        <a href="https://forms.gle/565GBADTfUcoYEJG7" target="_blank" rel="noopener noreferrer" className="w-full flex justify-center items-center gap-2 py-3 px-4 bg-slate-900 border-2 border-slate-900 text-white font-bold rounded-xl hover:bg-slate-800 transition-colors">
+                            Submit Your Work <i className="ph ph-arrow-up-right"></i>
+                        </a>
+                    </div>
+                </div>
             </div>
         );
 
@@ -308,11 +409,11 @@ STU1004,Bob Brown,,,,,`;
                     {/* Header */}
                     <header className="bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
                         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center gap-3">
-                            <div className="w-10 h-10 bg-indigo-900 rounded-lg flex items-center justify-center text-white shadow-md">
+                            <div className="w-10 h-10 bg-fuchsia-900 rounded-lg flex items-center justify-center text-white shadow-md">
                                 <i className="ph-fill ph-student text-2xl"></i>
                             </div>
                             <div>
-                                <h1 className="text-xl font-bold text-slate-900 leading-tight">University Portal</h1>
+                                <h1 className="text-xl font-bold text-slate-900 leading-tight">Newton International College</h1>
                                 <p className="text-xs text-slate-500 font-medium">Academic Records</p>
                             </div>
                         </div>
@@ -320,18 +421,17 @@ STU1004,Bob Brown,,,,,`;
 
                     {/* Main Content Area */}
                     <main className="flex-grow flex items-center justify-center p-4 sm:p-6 lg:p-8">
-                        <div className="w-full max-w-4xl mx-auto">
+                        <div className="w-full max-w-5xl mx-auto">
                             
-                            {}
                             {/* SEARCH STATE */}
                             {appState === 'idle' && (
                                 <div className="max-w-md mx-auto bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-100 fade-in">
-                                    <div className="bg-indigo-900 p-8 text-center">
+                                    <div className="bg-fuchsia-900 p-8 text-center">
                                         <div className="inline-flex items-center justify-center w-16 h-16 bg-white/10 rounded-full mb-4">
                                             <i className="ph ph-magnifying-glass text-3xl text-white"></i>
                                         </div>
                                         <h2 className="text-2xl font-bold text-white mb-2">Pending Subjects</h2>
-                                        <p className="text-indigo-200 text-sm">Enter your Student ID to securely view your incomplete or pending subjects.</p>
+                                        <p className="text-fuchsia-200 text-sm">Enter your Student ID to securely view your incomplete or pending subjects.</p>
                                     </div>
                                     
                                     <div className="p-8">
@@ -350,18 +450,18 @@ STU1004,Bob Brown,,,,,`;
                                                         value={studentIdInput}
                                                         onChange={(e) => setStudentIdInput(e.target.value)}
                                                         placeholder="e.g. STU1001"
-                                                        className="block w-full pl-10 pr-3 py-3 border border-slate-300 rounded-xl leading-5 bg-slate-50 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white transition-colors sm:text-sm uppercase"
+                                                        className="block w-full pl-10 pr-3 py-3 border border-slate-300 rounded-xl leading-5 bg-slate-50 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-fuchsia-500 focus:border-fuchsia-500 focus:bg-white transition-colors sm:text-sm uppercase"
                                                         autoComplete="off"
                                                     />
                                                 </div>
                                                 <p className="text-xs text-slate-500 mt-2">
-                                                    Try: <button type="button" onClick={() => setStudentIdInput('STU1001')} className="text-indigo-600 font-semibold hover:underline">STU1001</button>, <button type="button" onClick={() => setStudentIdInput('STU1004')} className="text-indigo-600 font-semibold hover:underline">STU1004</button>
+                                                    Try: <button type="button" onClick={() => setStudentIdInput('STU1001')} className="text-fuchsia-600 font-semibold hover:underline">STU1001</button>, <button type="button" onClick={() => setStudentIdInput('STU1004')} className="text-fuchsia-600 font-semibold hover:underline">STU1004</button>
                                                 </p>
                                             </div>
                                             <button
                                                 type="submit"
                                                 disabled={!studentIdInput.trim()}
-                                                className="w-full flex justify-center py-3.5 px-4 border border-transparent rounded-xl shadow-sm text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                                                className="w-full flex justify-center py-3.5 px-4 border border-transparent rounded-xl shadow-sm text-sm font-bold text-white bg-fuchsia-600 hover:bg-fuchsia-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-fuchsia-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                                             >
                                                 Check Pending Subjects
                                             </button>
@@ -373,7 +473,7 @@ STU1004,Bob Brown,,,,,`;
                             {/* LOADING STATE */}
                             {appState === 'loading' && (
                                 <div className="flex flex-col items-center justify-center py-20 fade-in">
-                                    <i className="ph ph-spinner-gap text-4xl text-indigo-600 animate-spin mb-4"></i>
+                                    <i className="ph ph-spinner-gap text-4xl text-fuchsia-600 animate-spin mb-4"></i>
                                     <p className="text-slate-600 font-medium">Securely fetching records from database...</p>
                                 </div>
                             )}
@@ -399,7 +499,6 @@ STU1004,Bob Brown,,,,,`;
                             {/* EMPTY STATE (No pending subjects) */}
                             {appState === 'empty' && (
                                 <div className="max-w-2xl mx-auto fade-in">
-                                    {/* Student Header Summary */}
                                     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6 flex flex-col sm:flex-row items-center justify-between gap-4">
                                         <div className="flex items-center gap-4">
                                             <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center">
@@ -410,7 +509,7 @@ STU1004,Bob Brown,,,,,`;
                                                 <p className="text-sm text-slate-500 font-medium font-mono">{data.id}</p>
                                             </div>
                                         </div>
-                                        <button onClick={resetSearch} className="text-sm font-semibold text-indigo-600 hover:text-indigo-800 transition-colors py-2 px-4 bg-indigo-50 hover:bg-indigo-100 rounded-lg">
+                                        <button onClick={resetSearch} className="text-sm font-semibold text-fuchsia-600 hover:text-fuchsia-800 transition-colors py-2 px-4 bg-fuchsia-50 hover:bg-fuchsia-100 rounded-lg">
                                             Check Another ID
                                         </button>
                                     </div>
@@ -436,14 +535,14 @@ STU1004,Bob Brown,,,,,`;
                                     
                                     {/* Dashboard Header */}
                                     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
-                                        <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-50 rounded-bl-full -mr-10 -mt-10 z-0"></div>
+                                        <div className="absolute top-0 right-0 w-32 h-32 bg-fuchsia-50 rounded-bl-full -mr-10 -mt-10 z-0"></div>
                                         
                                         <div className="flex items-center gap-5 z-10">
-                                            <div className="w-14 h-14 bg-indigo-100 rounded-full flex items-center justify-center flex-shrink-0 border-4 border-white shadow-sm">
-                                                <i className="ph-fill ph-user text-2xl text-indigo-700"></i>
+                                            <div className="w-14 h-14 bg-fuchsia-100 rounded-full flex items-center justify-center flex-shrink-0 border-4 border-white shadow-sm">
+                                                <i className="ph-fill ph-user text-2xl text-fuchsia-700"></i>
                                             </div>
                                             <div>
-                                                <p className="text-sm font-semibold text-indigo-600 uppercase tracking-wider mb-1">Student Profile</p>
+                                                <p className="text-sm font-semibold text-fuchsia-600 uppercase tracking-wider mb-1">Student Profile</p>
                                                 <h2 className="text-2xl font-bold text-slate-900 leading-none mb-1">{data.name}</h2>
                                                 <p className="text-slate-500 font-mono text-sm">{data.id}</p>
                                             </div>
@@ -455,7 +554,7 @@ STU1004,Bob Brown,,,,,`;
                                                 <p className="text-3xl font-black text-amber-500">{data.subjects.length}</p>
                                             </div>
                                             <div className="w-px h-12 bg-slate-200 hidden md:block"></div>
-                                            <button onClick={resetSearch} className="whitespace-nowrap flex items-center gap-2 py-2.5 px-4 bg-white border border-slate-300 rounded-xl shadow-sm text-sm font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all">
+                                            <button onClick={resetSearch} className="whitespace-nowrap flex items-center gap-2 py-2.5 px-4 bg-white border border-slate-300 rounded-xl shadow-sm text-sm font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-fuchsia-500 transition-all">
                                                 <i className="ph ph-sign-out"></i>
                                                 Exit
                                             </button>
@@ -465,13 +564,14 @@ STU1004,Bob Brown,,,,,`;
                                     {/* Subject List Area */}
                                     <div className="space-y-4">
                                         <h3 className="text-lg font-bold text-slate-800 px-1">Action Required</h3>
-                                        
                                         <SubjectTable subjects={data.subjects} />
                                         <SubjectCardList subjects={data.subjects} />
-                                        
                                     </div>
+
+                                    {/* Assessment Instructions Area (NEW) */}
+                                    <AssessmentInstructions />
                                     
-                                    <div className="text-center mt-8">
+                                    <div className="text-center mt-8 pb-4">
                                          <p className="text-xs text-slate-400">Data securely fetched from Google Sheets database.</p>
                                     </div>
                                 </div>
@@ -483,7 +583,7 @@ STU1004,Bob Brown,,,,,`;
                     {/* Footer */}
                     <footer className="bg-white border-t border-slate-200 py-6 mt-auto">
                         <div className="max-w-5xl mx-auto px-4 text-center text-slate-500 text-sm">
-                            <p>&copy; {new Date().getFullYear()} University Portal. All rights reserved.</p>
+                            <p>&copy; {new Date().getFullYear()} Newton International College. All rights reserved.</p>
                         </div>
                     </footer>
                 </div>

@@ -326,9 +326,9 @@ STU1004,Bob Brown,,,,,`;
         const AssessmentInstructions = () => (
             <div className="mt-12 fade-in border-t border-slate-200 pt-10">
                 <h3 className="text-2xl font-bold text-slate-900 mb-2">How to Complete Your Assessment</h3>
-                <p className="text-slate-600 mb-8 text-base">Follow these 3 steps in order to make sure your registration, assessment, and submission are recorded correctly.</p>
+                <p className="text-slate-600 mb-8 text-base">Follow these 2 steps in order to make sure your registration and submission are recorded correctly.</p>
                 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Step 1 */}
                     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative flex flex-col">
                         <div className="w-10 h-10 bg-fuchsia-100 text-fuchsia-700 rounded-full flex items-center justify-center font-bold text-lg mb-4">01</div>
@@ -342,16 +342,6 @@ STU1004,Bob Brown,,,,,`;
                     {/* Step 2 */}
                     <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative flex flex-col">
                         <div className="w-10 h-10 bg-fuchsia-100 text-fuchsia-700 rounded-full flex items-center justify-center font-bold text-lg mb-4">02</div>
-                        <h4 className="font-bold text-slate-900 text-lg mb-2">Access the Assessment</h4>
-                        <p className="text-sm text-slate-600 mb-6 flex-grow">Review the assessment requirements and questions after registration. Read all instructions carefully before beginning your draft.</p>
-                        <a href="https://lookerstudio.google.com/reporting/557d51d8-99b2-49e8-b9ca-ec385b826002" target="_blank" rel="noopener noreferrer" className="w-full flex justify-center items-center gap-2 py-3 px-4 bg-fuchsia-600 border-2 border-fuchsia-600 text-white font-bold rounded-xl hover:bg-fuchsia-700 transition-colors">
-                            Open Assessment <i className="ph ph-arrow-up-right"></i>
-                        </a>
-                    </div>
-
-                    {/* Step 3 */}
-                    <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative flex flex-col">
-                        <div className="w-10 h-10 bg-fuchsia-100 text-fuchsia-700 rounded-full flex items-center justify-center font-bold text-lg mb-4">03</div>
                         <h4 className="font-bold text-slate-900 text-lg mb-2">Submit Your Work</h4>
                         <p className="text-sm text-slate-600 mb-6 flex-grow">Submit your completed answers or files using the submission form. After submitting, check your institutional email for a copy of your responses.</p>
                         <a href="https://forms.gle/565GBADTfUcoYEJG7" target="_blank" rel="noopener noreferrer" className="w-full flex justify-center items-center gap-2 py-3 px-4 bg-slate-900 border-2 border-slate-900 text-white font-bold rounded-xl hover:bg-slate-800 transition-colors">
@@ -449,7 +439,7 @@ STU1004,Bob Brown,,,,,`;
                                                         id="studentId"
                                                         value={studentIdInput}
                                                         onChange={(e) => setStudentIdInput(e.target.value)}
-                                                        placeholder="e.g. STU1001"
+                                                        placeholder="e.g. DEM1122334455"
                                                         className="block w-full pl-10 pr-3 py-3 border border-slate-300 rounded-xl leading-5 bg-slate-50 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-fuchsia-500 focus:border-fuchsia-500 focus:bg-white transition-colors sm:text-sm uppercase"
                                                         autoComplete="off"
                                                     />
